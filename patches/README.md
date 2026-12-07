@@ -8,6 +8,18 @@ v2.4.0 (commit `7539ae8b6568ad29ed78a753404351daf3b5cca7`), with the
 The SDK's files are MIT-licensed by AMD and each carries the notice; none of
 them is in this repository.
 
+## Switches
+
+FSR 3.1 frame generation only (not FSR 4's ML generator). Each needs the
+shipped `amd_fidelityfx_framegeneration_dx12.dll` 4.0.2.4555; the log says
+which passes were swapped. Set one to `0`, `off`, `false` or `no` to turn it off.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LARP_FG_CAR_FIX` | on | Keeps the player's car from smearing across the road behind it, by swapping AMD's disocclusion pass for a patched build (`fsr3-car-disocclusion.patch`). |
+| `LARP_FG_CAR_SHADOW` | on | With `LARP_FG_CAR_FIX`. Stops the car's shadow edge from flickering at speed (`fsr3-car-shadow.patch`). |
+| `LARP_FG_EDGE_FIX` | on | Removes the smeared band along the screen's edges while the camera moves, by fading to the current frame near the edges (`fsr3-edge-fade.patch`). Independent of the car fix. |
+
 ## Where the files come from
 
 The build never downloads anything. Before the first build for a Windows
