@@ -1024,7 +1024,7 @@ impl Presenting {
     fn reap(&mut self) -> u64 {
         // SAFETY: our fence.
         let finished = unsafe { self.fence.GetCompletedValue() };
-        self.retiring.retain(|(value, _)| *value > finished);
+        release_finished(&mut self.retiring, finished);
         finished
     }
 
@@ -1224,6 +1224,12 @@ impl Presenting {
         }
         Some(made)
     }
+}
+
+/// Lets go of what lists of ours named once our fence has passed them
+/// (`finished`: its completed value).
+pub(crate) fn release_finished(retiring: &mut Vec<(u64, Box<dyn std::any::Any + Send>)>, finished: u64) {
+    retiring.retain(|(value, _)| *value > finished);
 }
 
 /// Records the car's marks into `list` ([`crate::fgcar`]) and returns the
