@@ -330,28 +330,48 @@ impl Context {
         if let Some(why) = unfit_context(size, render, ffx::surface_format(format)) {
             return Err(format!("the context is not asked for: {why}"));
         }
-        let mut backend = ffx::backend().ok_or("no host device")?;
-        let mut version =
-            CreateVersion { header: Header { kind: ffx::CREATE_FRAMEGENERATION_VERSION, next: &mut backend.header }, version: HEADERS_VERSION };
-        let mut desc = CreateDesc {
-            header: Header { kind: ffx::CREATE_FRAMEGENERATION, next: &mut version.header },
-            flags,
-            display: size,
-            max_render: render,
-            format: ffx::surface_format(format),
+        let make = || -> Result<ffx::Context, String> {
+            let mut backend = ffx::backend().ok_or("no host device")?;
+            let mut version = CreateVersion {
+                header: Header { kind: ffx::CREATE_FRAMEGENERATION_VERSION, next: &mut backend.header },
+                version: HEADERS_VERSION,
+            };
+            let mut desc = CreateDesc {
+                header: Header { kind: ffx::CREATE_FRAMEGENERATION, next: &mut version.header },
+                flags,
+                display: size,
+                max_render: render,
+                format: ffx::surface_format(format),
+            };
+            let mut handle: ffx::Context = std::ptr::null_mut();
+            // SAFETY: a chain of descriptions that live until the call returns;
+            // no allocation callbacks.
+            let result = unsafe { (api.create)(&mut handle, &mut desc.header, std::ptr::null()) };
+            if result != OK || handle.is_null() {
+                return Err(format!("the context could not be made (FidelityFX {result})"));
+            }
+            Ok(handle)
         };
-        let mut handle: ffx::Context = std::ptr::null_mut();
-        // SAFETY: a chain of descriptions that live until the call returns;
-        // no allocation callbacks.
-        let result = unsafe { (api.create)(&mut handle, &mut desc.header, std::ptr::null()) };
-        if result != OK || handle.is_null() {
-            return Err(format!("the context could not be made (FidelityFX {result})"));
-        }
+        // The runtime makes its pipelines in this call.
+        let wanted = crate::fgcar::wanted();
+        let host = crate::host::host().filter(|_| wanted.any());
+        let (made, swapped) = match host {
+            Some(host) => crate::fgcar::swap::creating(&host.device, wanted, make),
+            None => (make(), Default::default()),
+        };
+        let mut handle = made?;
         let provider = ffx::provider(&mut handle).unwrap_or_else(|| "?".to_owned());
         let mut usage = MemoryUsage::default();
         let mut query = MemoryQuery { header: Header::new(ffx::QUERY_FRAMEGENERATION_GPU_MEMORY_USAGE), usage: &mut usage };
         // SAFETY: a context the runtime made; it writes the usage.
         let memory = if unsafe { (api.query)(&mut handle, &mut query.header) } == OK { usage.total } else { 0 };
+        if host.is_some() {
+            if swapped.interpolation {
+                tracing::info!(provider, ?wanted, "FSR frame generation fixes: AMD's passes swapped for ours");
+            } else {
+                tracing::warn!(provider, ?wanted, ?swapped, "FSR frame generation fixes: AMD's passes not found; off");
+            }
+        }
         Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), provider, memory })
     }
 
