@@ -231,6 +231,12 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 Install Rust via rustup, Visual Studio Build Tools with the C++ x64 workload and Windows SDK, and an x64 DirectX Shader Compiler. This checkout specifies its Rust toolchain in `rust-toolchain.toml`. Set `DXC` to select a specific compiler. The launcher also needs Node.js 24, pnpm 11 and WebView2. Install NSIS for the Windows installer.
 
+Once per checkout, fetch the FidelityFX SDK files the build patches (needs network). To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1
+```
+
 Run checks from the repository root in PowerShell. The launcher check installs the locked dependencies and builds the web UI before compiling the Tauri tests. These checks do not require game files.
 
 ```powershell
