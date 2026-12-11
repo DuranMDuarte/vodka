@@ -146,6 +146,8 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_MMCSS_RELAY",
     "LARP_ALIAS_TILED",
     "LARP_LATEWARP_PATH",
+    // Skips draws while a new pipeline is made; never changes one.
+    "LARP_PIPELINE_SKIP_NEW_MS",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_FRAME_WARP"];

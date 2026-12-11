@@ -77,6 +77,8 @@ pub(crate) struct Shader {
     unreplaced: OnceLock<Option<Translated>>,
     /// A pixel program's quad mask variant ([`Shader::quad_translated`]).
     quad: OnceLock<Option<Translated>>,
+    /// Whether its code can store anything ([`Shader::stores_anything`]).
+    stores_any: OnceLock<bool>,
 }
 
 impl std::fmt::Debug for Shader {
@@ -185,6 +187,7 @@ fn shared_shader(stage: &'static str, full: blake3::Hash, bytes: Cow<'_, [u8]>) 
                 compile_started: Default::default(),
                 unreplaced: OnceLock::new(),
                 quad: OnceLock::new(),
+                stores_any: OnceLock::new(),
             });
             entry.insert(Arc::clone(&shader));
             shader
@@ -231,6 +234,25 @@ impl Translated {
 }
 
 impl Shader {
+    /// Whether its code can store anything a later pass, a later frame or the
+    /// title's CPU may read: a store or atomic to a buffer, to title memory by
+    /// address, or to a texture through unordered access ([`store_flags`]);
+    /// true when its code is not known. From the translation when that is
+    /// made, else from the console programs alone, so asking translates
+    /// nothing (`LARP_PIPELINE_SKIP_NEW_MS`, `make::may_skip`).
+    pub(crate) fn stores_anything(&self) -> bool {
+        *self.stores_any.get_or_init(|| match self.translated.get() {
+            Some(Some(t)) => t.stores || t.stores_by_address || t.stores_images,
+            _ => {
+                use larp_shader::{Container, FourCC};
+                Container::parse(&self.container)
+                    .ok()
+                    .and_then(|c| larp_shader::native_programs(c.part(FourCC::DXIL)?.data).ok())
+                    .is_none_or(|programs| programs_store(&programs))
+            }
+        })
+    }
+
     /// Returns whether this compute shader has a spilled user-data table
     /// (console ray-tracing structure builder), caching the result (#1700).
     pub(crate) fn is_builder_spilled(&self) -> bool {
@@ -625,6 +647,7 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
         compile_started: Default::default(),
         unreplaced: OnceLock::new(),
         quad: OnceLock::new(),
+        stores_any: OnceLock::new(),
     }))
 }
 
@@ -723,6 +746,12 @@ fn of_builder(shaders: &[Arc<Shader>]) -> bool {
 /// Whether the title's pipeline `this` is one of the structure builder's.
 pub(crate) fn is_builder(this: This) -> bool {
     !this.is_null() && pipeline(this).builder
+}
+
+/// Whether any of `programs` can store anything ([`store_flags`]); true for
+/// none, as [`native_half`] counts it.
+fn programs_store(programs: &[larp_shader::NativeProgram]) -> bool {
+    programs.is_empty() || programs.iter().any(|p| store_flags(p) != (false, false, false))
 }
 
 /// Classifies a console program's store capabilities in a single GFX10 decode pass (#1700):
@@ -1412,7 +1441,7 @@ mod shed_tests {
         let _ = translated.set(normal);
         let quad_lock = OnceLock::new();
         let _ = quad_lock.set(quad);
-        Shader { stage, hash: "0123456789abcdef".to_owned(), cull: false, container: container.to_vec(), builder_spilled: OnceLock::new(), translated, compile_started: Default::default(), unreplaced: OnceLock::new(), quad: quad_lock }
+        Shader { stage, hash: "0123456789abcdef".to_owned(), cull: false, container: container.to_vec(), builder_spilled: OnceLock::new(), translated, compile_started: Default::default(), unreplaced: OnceLock::new(), quad: quad_lock, stores_any: OnceLock::new() }
     }
     fn rebalance(t: &Translated) {
         if let Some(bytes) = t.dxil.lock().unwrap().take() {
@@ -1481,5 +1510,44 @@ mod shed_tests {
         assert_eq!(u.shed_dxil_if_safe_with(false, true, &reload), None);
         assert!(u.translated().unwrap().dxil.lock().unwrap().is_some());
         rebalance(u.translated().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod store_tests {
+    use super::programs_store;
+
+    /// A pixel program of these GFX10 instruction words.
+    fn program(words: &[u32]) -> larp_shader::NativeProgram {
+        larp_shader::NativeProgram {
+            stage: larp_shader::HwStage::Ps,
+            wave64: false,
+            vgprs: 4,
+            layout: Vec::new(),
+            used: Vec::new(),
+            io: Default::default(),
+            code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+        }
+    }
+
+    const S_ENDPGM: u32 = 0xBF81_0000;
+    const BUFFER_LOAD_DWORD: [u32; 2] = [0xE030_0000, 0];
+    const BUFFER_STORE_DWORD: [u32; 2] = [0xE070_0000, 0];
+    const GLOBAL_STORE_DWORD: [u32; 2] = [0xDC70_8000, 0];
+    const IMAGE_STORE: [u32; 2] = [0xF020_0000, 0];
+
+    #[test]
+    fn programs_that_can_store_anything_are_told_apart() {
+        // Reads only: stores nothing.
+        assert!(!programs_store(&[program(&[S_ENDPGM])]));
+        assert!(!programs_store(&[program(&[BUFFER_LOAD_DWORD[0], BUFFER_LOAD_DWORD[1], S_ENDPGM])]));
+        // A store to a buffer, to title memory by address, or to a texture.
+        for store in [BUFFER_STORE_DWORD, GLOBAL_STORE_DWORD, IMAGE_STORE] {
+            assert!(programs_store(&[program(&[store[0], store[1], S_ENDPGM])]), "{store:x?}");
+            assert!(programs_store(&[program(&[S_ENDPGM]), program(&[store[0], store[1], S_ENDPGM])]));
+        }
+        // Unknown code, or no program at all: counted as storing.
+        assert!(programs_store(&[program(&[0xFFFF_FFFF])]));
+        assert!(programs_store(&[]));
     }
 }
