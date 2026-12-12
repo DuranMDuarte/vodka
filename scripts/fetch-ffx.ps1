@@ -16,10 +16,10 @@ to that folder, in the SDK's layout, for LARP_FFX_DIR (e.g. to copy to an
 offline builder).
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1
+powershell -ExecutionPolicy Bypass -File scripts\fetch-ffx.ps1
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1 -Dest D:\ffx
+powershell -ExecutionPolicy Bypass -File scripts\fetch-ffx.ps1 -Dest D:\ffx
 $env:LARP_FFX_DIR = 'D:\ffx'; cargo build --frozen
 #>
 param(

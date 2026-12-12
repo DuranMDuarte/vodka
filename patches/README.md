@@ -25,10 +25,10 @@ which passes were swapped. Set one to `0` or `off` to turn it off.
 The build never downloads anything. Before the first build for a Windows
 target, give it the files once, either way:
 
-- Run `tools\fetch-ffx.ps1` (it needs network):
+- Run `scripts\fetch-ffx.ps1` (it needs network):
 
   ```powershell
-  powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1
+  powershell -ExecutionPolicy Bypass -File scripts\fetch-ffx.ps1
   ```
 
   It fetches the files from `raw.githubusercontent.com` at that commit,
@@ -36,7 +36,7 @@ target, give it the files once, either way:
   keeps them, CRLF as the patches expect, in `target/ffx-fg-v2.4.0/stock/`.
   CI runs it before building.
 - Set `LARP_FFX_DIR` to a folder with the SDK's layout: a checkout of the SDK
-  at that commit, or one `tools\fetch-ffx.ps1 -Dest <folder>` filled (to copy
+  at that commit, or one `scripts\fetch-ffx.ps1 -Dest <folder>` filled (to copy
   to a builder without network). The build then reads the files from there
   instead of `stock/`.
 
@@ -59,7 +59,7 @@ A patch is the difference from the files as the patches before it in
 `PATCHES` leave them, not from `stock/`: `fsr3-car-shadow.patch` changes
 `ffx_frameinterpolation.h` as `fsr3-edge-fade.patch` left it. So change a
 patch in a scratch repository that has those applied first. `patched/` is
-written on every build, so work in `work/`; `tools\fetch-ffx.ps1` fills
+written on every build, so work in `work/`; `scripts\fetch-ffx.ps1` fills
 `stock/`:
 
 ```sh

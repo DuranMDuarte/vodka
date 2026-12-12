@@ -234,7 +234,7 @@ Install Rust via rustup, Visual Studio Build Tools with the C++ x64 workload and
 The build patches and compiles a few FidelityFX SDK files and never downloads them itself. The release script fetches them into `target\ffx-fg-v2.4.0\stock` when they are missing; before the checks or a plain `cargo build`, fetch them once per checkout (needs network). To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1
+powershell -ExecutionPolicy Bypass -File scripts\fetch-ffx.ps1
 ```
 
 Run checks from the repository root in PowerShell. The launcher check installs the locked dependencies and builds the web UI before compiling the Tauri tests. These checks do not require game files.

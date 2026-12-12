@@ -153,8 +153,8 @@ const PATCHES: &[&str] = &["fsr3-edge-fade", "fsr3-car-disocclusion", "fsr3-car-
 
 /// The folder of the patched sources: the SDK's files, checked against [`FILES`], with
 /// [`PATCHES`] applied, in `target/ffx-fg-v2.4.0/patched`. The files are read from
-/// `LARP_FFX_DIR` when it is set (an SDK checkout, or a folder `tools/fetch-ffx.ps1 -Dest`
-/// filled); else from `target/ffx-fg-v2.4.0/stock`, which `tools/fetch-ffx.ps1` fills. The
+/// `LARP_FFX_DIR` when it is set (an SDK checkout, or a folder `scripts/fetch-ffx.ps1 -Dest`
+/// filled); else from `target/ffx-fg-v2.4.0/stock`, which `scripts/fetch-ffx.ps1` fills. The
 /// build never touches the network. Anything that fails stops the build: there is no build
 /// without the fixes.
 fn sources() -> PathBuf {
@@ -181,9 +181,9 @@ fn sources() -> PathBuf {
         stock.display(),
         if given.is_some() {
             "LARP_FFX_DIR must name a folder with the SDK's layout: a checkout at that commit, \
-             or one `tools\\fetch-ffx.ps1 -Dest <folder>` filled"
+             or one `scripts\\fetch-ffx.ps1 -Dest <folder>` filled"
         } else {
-            "Run `powershell -ExecutionPolicy Bypass -File tools\\fetch-ffx.ps1` once (it needs \
+            "Run `powershell -ExecutionPolicy Bypass -File scripts\\fetch-ffx.ps1` once (it needs \
              network; the build never fetches), or name an SDK checkout at that commit in \
              LARP_FFX_DIR. See patches/README.md"
         }
@@ -191,7 +191,7 @@ fn sources() -> PathBuf {
     let fix = if given.is_some() {
         "LARP_FFX_DIR must hold FidelityFX SDK v2.4.0's files"
     } else {
-        "run tools\\fetch-ffx.ps1 again"
+        "run scripts\\fetch-ffx.ps1 again"
     };
     let mut files: Vec<(&str, Vec<u8>)> = FILES
         .iter()

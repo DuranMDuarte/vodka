@@ -209,8 +209,8 @@ if ($SkipBuild) {
             -not (Test-Path -LiteralPath (Join-Path $ffxStock ($_ -replace '/', '\')) -PathType Leaf)
         })
         if ($ffxMissing.Count -gt 0) {
-            Write-Host "$($ffxMissing.Count) of $(@($ffxFiles).Count) FidelityFX SDK files missing: running tools\fetch-ffx.ps1"
-            & (Join-Path $repo 'tools\fetch-ffx.ps1')
+            Write-Host "$($ffxMissing.Count) of $(@($ffxFiles).Count) FidelityFX SDK files missing: running scripts\fetch-ffx.ps1"
+            & (Join-Path $repo 'scripts\fetch-ffx.ps1')
         }
     }
 
