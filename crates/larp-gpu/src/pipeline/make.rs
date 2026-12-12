@@ -2076,7 +2076,8 @@ fn total_ram_gib() -> Option<u64> {
 
 // The breakable-glass prepass faults in amdxc64 on RX 9000 and can stall
 // the last three startup pipelines on RX 6000 (#1142, vodka-rdna #41, #47).
-// Keep it on for known RX 7000 cards to avoid black or flickering car glass.
+// Keep it on for other previously supported adapters to avoid black or
+// flickering car glass. #1144 and #1196 report successful RDNA 2 runs.
 // Offline and live PSOs share this gate.
 static GLASS_SAFE: AtomicBool = AtomicBool::new(false);
 
@@ -2086,10 +2087,15 @@ pub(crate) fn set_glass_safe_device(device: u32) {
 }
 
 fn glass_safe_device(device: u32) -> bool {
-    // RDNA 3 display IDs only. Navi 33 includes 0x73F0 despite its prefix.
+    // Keep the existing display IDs except 73BF and 73EF, the two in #1142.
+    // Navi 33 includes 0x73F0 despite its prefix.
     matches!(
         device,
-        0x744C // Navi 31
+        0x73A5 | 0x73AF // Navi 21
+        | 0x73DF // Navi 22
+        | 0x73FF // Navi 23
+        | 0x7424 | 0x743F // Navi 24
+        | 0x744C // Navi 31
         | 0x747E // Navi 32
         | 0x73F0 | 0x7480 | 0x7483 | 0x7499 | 0x749F // Navi 33
     )
@@ -2620,14 +2626,18 @@ mod tests {
     }
 
     #[test]
-    fn glass_prepass_defaults_to_known_rdna3_devices() {
+    fn glass_prepass_keeps_previously_supported_devices_except_the_stalling_ids() {
         for id in [0x744C, 0x747E, 0x7480, 0x7483, 0x7499, 0x749F, 0x73F0] {
             assert!(glass_safe_device(id), "{id:#06x}");
             assert!(!larp_shader::emit::rdna2_device(id), "{id:#06x}");
         }
-        // #1142: the RX 6650 XT (73EF) and 6900 XT (73BF) hit the same
-        // pixel shader. Preserve the opt-in for driver testing across RDNA 2.
-        for id in [0x73A5, 0x73AF, 0x73BF, 0x73DF, 0x73EF, 0x73FF, 0x7424, 0x743F] {
+        for id in [0x73A5, 0x73AF, 0x73DF, 0x73FF, 0x7424, 0x743F] {
+            let safe = glass_safe_device(id);
+            assert!(!skip_glass("cad3ecfdcdcf2a7d", true, safe, None), "{id:#06x}");
+            assert!(skip_glass("cad3ecfdcdcf2a7d", true, safe, Some(false)), "{id:#06x}");
+        }
+        // #1142: the RX 6650 XT (73EF) and 6900 XT (73BF) hit the same pixel shader.
+        for id in [0x73BF, 0x73EF] {
             let safe = glass_safe_device(id);
             assert!(skip_glass("cad3ecfdcdcf2a7d", true, safe, None), "{id:#06x}");
             assert!(!skip_glass("cad3ecfdcdcf2a7d", true, safe, Some(true)), "{id:#06x}");
