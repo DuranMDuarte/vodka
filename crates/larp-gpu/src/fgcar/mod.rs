@@ -21,19 +21,21 @@ use std::sync::OnceLock;
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 
+use crate::perf_flags::env_bool;
+
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| switch("LARP_FG_CAR_FIX", "car fix"))
+    env_bool(&ON, "LARP_FG_CAR_FIX", "FSR frame generation car fix")
 }
 
 pub(crate) fn edge_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| switch("LARP_FG_EDGE_FIX", "screen-edge fade"))
+    env_bool(&ON, "LARP_FG_EDGE_FIX", "FSR frame generation screen-edge fade")
 }
 
 pub(crate) fn shadow_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| on() && switch("LARP_FG_CAR_SHADOW", "car fix's shadow"))
+    on() && env_bool(&ON, "LARP_FG_CAR_SHADOW", "FSR frame generation car fix's shadow")
 }
 
 pub(crate) fn wanted() -> swap::Wanted {
@@ -46,13 +48,6 @@ pub(crate) fn prepare(device: &ID3D12Device) {
     if wanted().any() {
         swap::install(device);
     }
-}
-
-fn switch(variable: &str, what: &str) -> bool {
-    let on = std::env::var(variable)
-        .map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"));
-    tracing::info!("FSR frame generation {what}: {}", if on { "on" } else { "off" });
-    on
 }
 
 /// The field's value for a marked pixel: under half a pixel once the generator
