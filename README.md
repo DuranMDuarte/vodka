@@ -231,7 +231,7 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 Install Rust via rustup, Visual Studio Build Tools with the C++ x64 workload and Windows SDK, and an x64 DirectX Shader Compiler. This checkout specifies its Rust toolchain in `rust-toolchain.toml`. Set `DXC` to select a specific compiler. The launcher also needs Node.js 24, pnpm 11 and WebView2. Install NSIS for the Windows installer.
 
-Once per checkout, fetch the FidelityFX SDK files the build patches (needs network). To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
+The build patches and compiles a few FidelityFX SDK files and never downloads them itself. The release script fetches them into `target\ffx-fg-v2.4.0\stock` when they are missing; before the checks or a plain `cargo build`, fetch them once per checkout (needs network). To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\fetch-ffx.ps1
