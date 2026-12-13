@@ -130,7 +130,7 @@ use crate::{ShaderError, io, ir, resource, structure};
 pub use sampler::StaticSampler;
 pub use lower::{host_float_bits, host_max_wave, host_uses_wave32, set_host_max_wave, host_nvidia, set_host_nvidia};
 pub use lower::{bvh_fences_enabled, coherent_views_enabled, heap_first_lane_enabled, host_is_amd, set_host_amd};
-pub use lower::{host_is_rdna2, set_host_rdna2};
+pub use lower::{host_is_rdna2, host_is_rdna4, set_host_rdna2, set_host_rdna4};
 pub use rect::rect_list_gs;
 pub use shader::{
     BYTES_IN_HEAP, CONSTANTS_IN_HEAP, CONSTANTS_REACH, MEMORY_FAULTS, MEMORY_PAGES, ROOT_CBV_SPACE, SAMPLER_SPACE, SLOT_FAULTS, SLOT_MEMORY, SHIFT_STRUCTURE, SLOT_SHIFTS, SLOT_STRIDES,
@@ -226,9 +226,11 @@ pub(crate) const FAST_FP: u32 = 512;
 /// Part of the translation: the shader cache keys on it (`larp-gpu`'s
 /// does).
 ///
-/// On an AMD host with `LARP_SHADER_OPT` unset, fast float math (`FAST_FP` and
-/// `FAST_MUL_LEGACY`) is left out ([`amd_strict_fp`]): it is read at each call,
-/// after the host device says its vendor, so the cache key and translation agree.
+/// On an AMD host with `LARP_SHADER_OPT` unset and [`amd_strict_fp`] active
+/// (RX 6000/7000 by default), `FAST_MUL_LEGACY` is left out while `FAST_FP`
+/// stays on with NaN/Inf-safe fast-math flags (`0x19` instead of `0x1f` in
+/// `bitcode.rs`). Read at each call after the host device reports its vendor,
+/// so the shader cache key and translation agree.
 pub fn shader_opt() -> u32 {
     static PASSES: std::sync::OnceLock<(u32, bool)> = std::sync::OnceLock::new();
     let (passes, asked) = *PASSES.get_or_init(|| {
@@ -241,25 +243,42 @@ pub fn shader_opt() -> u32 {
 
 fn effective_shader_opt(passes: u32, asked: bool, strict_fp: bool) -> u32 {
     if !asked && strict_fp {
-        passes & !(FAST_FP | FAST_MUL_LEGACY)
+        passes & !FAST_MUL_LEGACY
     } else {
         passes
     }
 }
 
-fn amd_strict_fp_for(is_amd: bool, fast_fp_env: Option<&str>) -> bool {
-    is_amd && !fast_fp_env.is_some_and(|v| v.trim() == "1")
+/// `LARP_AMD_FAST_FP` as read: `Some(true)` for `1`, `Some(false)` for `0`, `None` unset or
+/// anything else (the host's default).
+fn read_amd_fast_fp(value: Option<&str>) -> Option<bool> {
+    match value.map(str::trim) {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        _ => None,
+    }
 }
 
-/// Whether an AMD host runs the translation without fast float math (`LARP_AMD_FAST_FP=1`
-/// keeps it): with it, lighting programs produced solid black patches in shaded areas on
-/// RX 6000 and RX 7000 cards where NaN/Inf from fast math spreads through indirect light.
+/// [`amd_strict_fp`] of a host (`is_amd`, `rdna4`: an RX 9000 card) and `LARP_AMD_FAST_FP`
+/// as read (`keep_fast`): NaN/Inf-safe math on AMD cards except RDNA 4 unless overridden.
+fn strict_fp_for(is_amd: bool, rdna4: bool, keep_fast: Option<bool>) -> bool {
+    is_amd && !keep_fast.unwrap_or(rdna4)
+}
+
+/// Whether an AMD host uses NaN/Inf-safe fast float math (`FAST_FP` with `0x19` instead of
+/// `0x1f`, and `FAST_MUL_LEGACY` off): with `nnan`/`ninf` (`0x02 | 0x04`) and `FAST_MUL_LEGACY`,
+/// lighting programs produced solid black patches in shaded areas on RX 6000 and RX 7000 cards,
+/// where NaN/Inf spreads through indirect light.
+///
+/// RX 9000 cards (RDNA 4) keep full fast float math (`0x1f` + `FAST_MUL_LEGACY`) by default:
+/// there the strict form hangs the device on the first world frame in `Gather_Classified_0`
+/// (`c7feccae4e01e454`) and leaves dark squares on edges against the sky.
+/// `LARP_AMD_FAST_FP=1` keeps full fast math on any AMD card, `=0` forces NaN/Inf-safe math
+/// on any AMD card, RDNA 4 included.
 pub fn amd_strict_fp() -> bool {
-    static KEEP_FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let keep = *KEEP_FAST.get_or_init(|| {
-        std::env::var("LARP_AMD_FAST_FP").is_ok_and(|v| v.trim() == "1")
-    });
-    amd_strict_fp_for(lower::host_is_amd(), if keep { Some("1") } else { None })
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| read_amd_fast_fp(std::env::var("LARP_AMD_FAST_FP").ok().as_deref()));
+    strict_fp_for(lower::host_is_amd(), lower::host_is_rdna4(), asked)
 }
 
 /// `LARP_SHADER_OPT`'s value; every pass when it is unset or
@@ -299,23 +318,31 @@ fn fast_fp_is_on_by_default_and_can_be_disabled() {
 
 #[cfg(test)]
 #[test]
-fn amd_strict_fp_masks_fast_float_unless_overridden() {
+fn amd_strict_fp_masks_fast_legacy_mul_and_respects_rdna4_and_overrides() {
     let all = parse_shader_opt(None);
     // Non-AMD hosts never enable strict_fp.
-    assert!(!amd_strict_fp_for(false, None));
-    assert!(!amd_strict_fp_for(false, Some("0")));
+    assert!(!strict_fp_for(false, false, None));
+    assert!(!strict_fp_for(false, false, Some(false)));
+    assert!(!strict_fp_for(false, true, None));
     assert_eq!(effective_shader_opt(all, false, false), all);
 
-    // AMD hosts default to strict_fp unless LARP_AMD_FAST_FP=1.
-    assert!(amd_strict_fp_for(true, None));
-    assert!(amd_strict_fp_for(true, Some("0")));
-    assert!(!amd_strict_fp_for(true, Some("1")));
-    assert!(!amd_strict_fp_for(true, Some(" 1 ")));
+    // AMD hosts default to strict_fp on RX 6000/7000, off on RDNA 4, and LARP_AMD_FAST_FP
+    // overrides either way.
+    assert!(strict_fp_for(true, false, None));
+    assert!(!strict_fp_for(true, true, None));
+    assert!(!strict_fp_for(true, false, Some(true)));
+    assert!(strict_fp_for(true, true, Some(false)));
+    assert_eq!(read_amd_fast_fp(Some(" 1 ")), Some(true));
+    assert_eq!(read_amd_fast_fp(Some("0")), Some(false));
+    assert_eq!(read_amd_fast_fp(Some("yes")), None);
+    assert_eq!(read_amd_fast_fp(None), None);
 
-    // With LARP_SHADER_OPT unset, strict_fp masks out FAST_FP | FAST_MUL_LEGACY only.
+    // With LARP_SHADER_OPT unset, strict_fp masks out FAST_MUL_LEGACY while keeping FAST_FP
+    // (which emits NaN/Inf-safe 0x19 fast-math flags in bitcode.rs).
     let masked = effective_shader_opt(all, false, true);
-    assert_eq!(masked & (FAST_FP | FAST_MUL_LEGACY), 0);
-    assert_eq!(masked, bitcode::opt::ALL);
+    assert_eq!(masked & FAST_MUL_LEGACY, 0);
+    assert_ne!(masked & FAST_FP, 0);
+    assert_eq!(masked, bitcode::opt::ALL | FAST_FP);
 
     // Explicit LARP_SHADER_OPT overrides AMD strict_fp.
     assert_eq!(effective_shader_opt(all, true, true), all);
@@ -744,6 +771,13 @@ fn kills_go_on_default_for(is_amd: bool, rdna2: bool) -> bool {
 /// Raphael, Mendocino) are not counted.
 pub fn rdna2_device(device: u32) -> bool {
     matches!(device, 0x73A0..=0x73FF | 0x7420..=0x743F)
+}
+
+/// Whether the PCI device id `device` of an AMD (`0x1002`) adapter is an RDNA 4 card (RX 9000,
+/// discrete): Navi 48 (RX 9070 XT, 9070, 9070 GRE: `0x7550`-`0x755F`) and Navi 44 (RX 9060 XT,
+/// 9060: `0x7590`-`0x759F`), as Linux's `amdgpu` lists them.
+pub fn rdna4_device(device: u32) -> bool {
+    matches!(device, 0x7550..=0x755F | 0x7590..=0x759F)
 }
 
 /// The entries of `LARP_KILLS_GO_ON` that were not read (no program hash, no word for every
@@ -1832,6 +1866,20 @@ mod kills_go_on_tests {
         // graphics; the ids just outside the ranges.
         for other in [0x731F, 0x744C, 0x747E, 0x7480, 0x7550, 0x164E, 0x739F, 0x7400, 0x741F, 0x7440] {
             assert!(!rdna2_device(other), "{other:#06x}");
+        }
+    }
+
+    /// RX 9000 cards by their device ids, and the cards beside them that are not.
+    #[test]
+    fn rdna4_cards_are_told_by_device_id() {
+        // RX 9070 XT / 9070 (Navi 48), RX 9060 XT (Navi 44); the ends of the ranges.
+        for rdna4 in [0x7550, 0x7551, 0x7590, 0x755F, 0x759F] {
+            assert!(super::rdna4_device(rdna4), "{rdna4:#06x}");
+        }
+        // RX 6800 XT, 6600 (RDNA 2), 7900 XTX, 7600 (RDNA 3), Raphael's graphics; the ids
+        // just outside the ranges.
+        for other in [0x73BF, 0x73FF, 0x744C, 0x7480, 0x164E, 0x754F, 0x7560, 0x758F, 0x75A0] {
+            assert!(!super::rdna4_device(other), "{other:#06x}");
         }
     }
 }

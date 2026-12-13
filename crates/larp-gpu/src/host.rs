@@ -2145,12 +2145,15 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
         let nvidia = desc.VendorId == 0x10de;
         let amd = desc.VendorId == 0x1002;
         let rdna2 = amd && larp_shader::emit::rdna2_device(desc.DeviceId);
+        // An RX 9000 card (RDNA 4): fast float math stays on there by default.
+        let rdna4 = amd && larp_shader::emit::rdna4_device(desc.DeviceId);
         // Set these before any worker, heap probe, or translation cache key
         // is made (vodka-rdna 830c64b, 48f5910). The console DXGI shim
         // always reports AMD and is not the host's adapter.
         larp_shader::emit::set_host_nvidia(nvidia);
         larp_shader::emit::set_host_amd(amd);
         larp_shader::emit::set_host_rdna2(rdna2);
+        larp_shader::emit::set_host_rdna4(rdna4);
         if amd {
             crate::pipeline::set_glass_safe_device(desc.DeviceId);
         }
@@ -2221,6 +2224,7 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
         if amd {
             tracing::info!(
                 rdna2,
+                rdna4,
                 bvh_fences = larp_shader::emit::bvh_fences_enabled(),
                 heap_first_lane = larp_shader::emit::heap_first_lane_enabled(),
                 coherent_views = larp_shader::emit::coherent_views_enabled(),
