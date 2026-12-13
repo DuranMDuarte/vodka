@@ -1,0 +1,72 @@
+
+name: Build VODKA with Low4G Fix
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix-low4g
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Save patch
+        shell: pwsh
+        run: |
+          git show origin/fix-low4g:patches/low4g-cushion.patch |
+            Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP\low4g.patch"
+
+      - name: Checkout VODKA v0.7.0
+        shell: pwsh
+        run: |
+          git fetch https://github.com/skuza-oss/vodka.git refs/tags/v0.7.0:refs/tags/v0.7.0
+          git checkout v0.7.0
+
+      - name: Apply Low4G patch
+        shell: pwsh
+        run: |
+          git apply --check "$env:RUNNER_TEMP\low4g.patch"
+          git apply "$env:RUNNER_TEMP\low4g.patch"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare pnpm@11 --activate
+          pnpm --version
+
+      - name: Setup Rust
+        shell: pwsh
+        run: |
+          rustup show
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Build VODKA
+        shell: pwsh
+        run: |
+          .\scripts\build-release.ps1 -SkipInstaller -AllowDirty
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: VODKA-Low4G-Fixed
+          path: |
+            dist/vodka-win64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
