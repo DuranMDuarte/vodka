@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **FSR 3.1 frame generation fixes**: the player's car no longer drags its colour across the road behind it (`LARP_FG_CAR_FIX`), its shadow edge no longer flickers at speed (`LARP_FG_CAR_SHADOW`), and a screen-edge fade removes the smeared band along the edges while the camera moves (`LARP_FG_EDGE_FIX`). All on by default; `0` turns one off. FSR 3.1's generator in the shipped `amd_fidelityfx_framegeneration_dx12.dll` 4.0.2.4555 only; FSR 4's ML generator is left alone.
+- Building from source compiles these passes from FidelityFX SDK v2.4.0 files: `scripts\build-release.ps1` fetches them with `scripts\fetch-ffx.ps1` when they are missing, and `linux/build.sh` with the new `linux/fetch-ffx.sh`. A plain `cargo build` without them still succeeds, with a warning, and leaves the fixes out (see `patches/README.md`).
+
 ## 0.7.0 - Camera controls, background saves and experimental Radeon support
 
 ### Camera and launcher

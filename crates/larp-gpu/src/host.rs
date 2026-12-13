@@ -2141,6 +2141,9 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
             }
         }
         let (device, selected, desc) = select_device(usage)?;
+        // Before the device reaches another thread (and Streamline): the hook
+        // rewrites the driver's method table, which then has no other caller.
+        crate::fgcar::prepare(&device);
         let adapter = selected.cast::<IDXGIAdapter3>().ok();
         let nvidia = desc.VendorId == 0x10de;
         let amd = desc.VendorId == 0x1002;

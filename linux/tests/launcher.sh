@@ -7,7 +7,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 package="$scratch/Vodka & Games"
 game="$scratch/Title %1/game/game_scarlett_master.exe"
 mkdir -p "$package"/{linux,shader-replace} "$(dirname -- "$game")" "$scratch/bin" "$scratch/Proton"
-cp "$scripts"/{common,run,setup,build}.sh "$package/linux/"
+cp "$scripts"/{common,run,setup,build,fetch-ffx}.sh "$package/linux/"
 touch "$package/vodka.exe" "$game" "$scratch/Proton/proton"
 chmod +x "$scratch/Proton/proton"
 printf shader > "$package/shader-replace/0123456789abcdef.pixel.dxil"
@@ -177,9 +177,18 @@ STUB
 chmod +x "$scratch/bin/"{rustup,cargo}
 unset RUSTUP_TOOLCHAIN DXC
 build=$package/linux/build.sh
+export LARP_FFX_DIR=$scratch/ffx
 reject 'Cannot run DXC' env DXC=/bin/false bash "$build" --check-deps
-bash "$build" --check-deps
+bash "$build" --check-deps | grep -Fq 'read from LARP_FFX_DIR'
 [[ ! -e $RECORD.cargo ]]
 bash "$build"
+grep -Fxq 'xwin build --locked --release --target x86_64-pc-windows-msvc -p larp' "$RECORD.cargo"
+# Without the FidelityFX SDK files and unable to fetch them (this package has no
+# build.rs to read the list from), the build warns and goes on without the fixes.
+unset LARP_FFX_DIR
+rm "$RECORD.cargo"
+bash "$build" --check-deps | grep -Fq 'missing; the build fetches them'
+bash "$build" 2> "$scratch/build.err"
+grep -Fq 'built without the FSR 3.1 frame generation fixes' "$scratch/build.err"
 grep -Fxq 'xwin build --locked --release --target x86_64-pc-windows-msvc -p larp' "$RECORD.cargo"
 echo 'Linux launcher checks passed.'

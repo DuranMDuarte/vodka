@@ -198,6 +198,22 @@ if ($SkipBuild) {
     & $dxc -help | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "DXC failed to start at '$dxc'." }
 
+    # larp-gpu's build compiles FSR frame generation's fixed passes from FidelityFX SDK files
+    # and stops without them; it never fetches. Fetch them first unless LARP_FFX_DIR names them.
+    if (-not $env:LARP_FFX_DIR) {
+        $ffxStock = Join-Path $repo 'target\ffx-fg-v2.4.0\stock'
+        $ffxFiles = [regex]::Matches((Get-Content -Raw (Join-Path $repo 'crates\larp-gpu\build.rs')),
+            '// sha256: [0-9a-f]{64}\s*\(\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+        if (@($ffxFiles).Count -eq 0) { throw 'crates\larp-gpu\build.rs: no FidelityFX SDK file list' }
+        $ffxMissing = @($ffxFiles | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $ffxStock ($_ -replace '/', '\')) -PathType Leaf)
+        })
+        if ($ffxMissing.Count -gt 0) {
+            Write-Host "$($ffxMissing.Count) of $(@($ffxFiles).Count) FidelityFX SDK files missing: running scripts\fetch-ffx.ps1"
+            & (Join-Path $repo 'scripts\fetch-ffx.ps1')
+        }
+    }
+
     # pnpm builds the launcher's web UI: check for it (or corepack's) before the long fat-LTO
     # build rather than failing after it (#128).
     $pnpm = @(if (Get-Command pnpm -ErrorAction SilentlyContinue) {
