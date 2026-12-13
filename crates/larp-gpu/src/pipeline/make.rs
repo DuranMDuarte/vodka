@@ -2624,6 +2624,7 @@ mod tests {
     fn glass_prepass_defaults_to_known_rdna3_devices_only() {
         for id in [0x73F0, 0x744C, 0x747E, 0x7480, 0x7483, 0x7499, 0x749F] {
             assert!(glass_safe_device(id), "{id:#06x}");
+            assert!(!larp_shader::emit::rdna2_device(id), "{id:#06x}");
         }
         // Unset, APU, RDNA 1, RDNA 2 (RX 6000), USB, Instinct, unknown, RX 9070 and RX 9060.
         for id in [0, 0x164E, 0x731F, 0x73A4, 0x73BF, 0x73DF, 0x73EF, 0x7408, 0x743F, 0x74A1, 0x74FF, 0x7550, 0x7590] {
