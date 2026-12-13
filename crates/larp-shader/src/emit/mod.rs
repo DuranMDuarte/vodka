@@ -236,11 +236,19 @@ pub fn shader_opt() -> u32 {
         let asked = value.as_deref().is_some_and(|v| !v.trim().is_empty());
         (parse_shader_opt(value.as_deref()), asked)
     });
-    if !asked && amd_strict_fp() {
+    effective_shader_opt(passes, asked, amd_strict_fp())
+}
+
+fn effective_shader_opt(passes: u32, asked: bool, strict_fp: bool) -> u32 {
+    if !asked && strict_fp {
         passes & !(FAST_FP | FAST_MUL_LEGACY)
     } else {
         passes
     }
+}
+
+fn amd_strict_fp_for(is_amd: bool, fast_fp_env: Option<&str>) -> bool {
+    is_amd && !fast_fp_env.is_some_and(|v| v.trim() == "1")
 }
 
 /// Whether an AMD host runs the translation without fast float math (`LARP_AMD_FAST_FP=1`
@@ -248,8 +256,10 @@ pub fn shader_opt() -> u32 {
 /// RX 6000 and RX 7000 cards where NaN/Inf from fast math spreads through indirect light.
 pub fn amd_strict_fp() -> bool {
     static KEEP_FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    lower::host_is_amd()
-        && !*KEEP_FAST.get_or_init(|| std::env::var("LARP_AMD_FAST_FP").is_ok_and(|v| v.trim() == "1"))
+    let keep = *KEEP_FAST.get_or_init(|| {
+        std::env::var("LARP_AMD_FAST_FP").is_ok_and(|v| v.trim() == "1")
+    });
+    amd_strict_fp_for(lower::host_is_amd(), if keep { Some("1") } else { None })
 }
 
 /// `LARP_SHADER_OPT`'s value; every pass when it is unset or
@@ -285,6 +295,32 @@ fn fast_fp_is_on_by_default_and_can_be_disabled() {
     assert_eq!(parse_shader_opt(Some("512")), FAST_FP);
     assert_eq!(parse_shader_opt(Some("0")), 0);
     assert_eq!(parse_shader_opt(Some("511")) & FAST_FP, 0);
+}
+
+#[cfg(test)]
+#[test]
+fn amd_strict_fp_masks_fast_float_unless_overridden() {
+    let all = parse_shader_opt(None);
+    // Non-AMD hosts never enable strict_fp.
+    assert!(!amd_strict_fp_for(false, None));
+    assert!(!amd_strict_fp_for(false, Some("0")));
+    assert_eq!(effective_shader_opt(all, false, false), all);
+
+    // AMD hosts default to strict_fp unless LARP_AMD_FAST_FP=1.
+    assert!(amd_strict_fp_for(true, None));
+    assert!(amd_strict_fp_for(true, Some("0")));
+    assert!(!amd_strict_fp_for(true, Some("1")));
+    assert!(!amd_strict_fp_for(true, Some(" 1 ")));
+
+    // With LARP_SHADER_OPT unset, strict_fp masks out FAST_FP | FAST_MUL_LEGACY only.
+    let masked = effective_shader_opt(all, false, true);
+    assert_eq!(masked & (FAST_FP | FAST_MUL_LEGACY), 0);
+    assert_eq!(masked, bitcode::opt::ALL);
+
+    // Explicit LARP_SHADER_OPT overrides AMD strict_fp.
+    assert_eq!(effective_shader_opt(all, true, true), all);
+    let explicit = parse_shader_opt(Some("0x300"));
+    assert_eq!(effective_shader_opt(explicit, true, true), FAST_FP | FAST_MUL_LEGACY);
 }
 
 /// `LARP_SHADER_LOOP_LIMIT`'s value; the default when it is unset,
