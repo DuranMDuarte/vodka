@@ -77,7 +77,7 @@ With FSR 2× and FSR 3.1's generator, three fixes replace passes of AMD's interp
 - `$env:LARP_FG_CAR_SHADOW = '0'`: the car's shadow edge flickers at speed again. Works only with the car fix on.
 - `$env:LARP_FG_EDGE_FIX = '0'`: the smeared band along the screen's edges while the camera moves comes back. Independent of the car fix.
 
-They need the shipped `amd_fidelityfx_framegeneration_dx12.dll` 4.0.2.4555 and leave FSR 4's ML generator alone. The log reports `FSR frame generation fixes: AMD's passes swapped for ours` when the frame generation context is made, or `AMD's passes not found; off` with another generator.
+They need the shipped `amd_fidelityfx_framegeneration_dx12.dll` 4.0.2.4555 and a `vodka.exe` built with the FidelityFX SDK files (release builds always are), and leave FSR 4's ML generator alone. The log reports `FSR frame generation fixes: AMD's passes swapped for ours` when the frame generation context is made, or `AMD's passes not found; off` with another generator, or `not in this build` for a build without the SDK files.
 
 ### Native DLSS Frame Generation on RTX 20/30/40/50 (Built-in MFG-Unlocker)
 
@@ -241,7 +241,7 @@ Scheduling, pipeline retention and long-frame diagnostics incorporate work from 
 
 Install Rust via rustup, Visual Studio Build Tools with the C++ x64 workload and Windows SDK, and an x64 DirectX Shader Compiler. This checkout specifies its Rust toolchain in `rust-toolchain.toml`. Set `DXC` to select a specific compiler. The launcher also needs Node.js 24, pnpm 11 and WebView2. Install NSIS for the Windows installer.
 
-The build patches and compiles a few FidelityFX SDK files and never downloads them itself. The release script fetches them into `target\ffx-fg-v2.4.0\stock` when they are missing; before the checks or a plain `cargo build`, fetch them once per checkout (needs network). To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
+The build patches and compiles a few FidelityFX SDK files and never downloads them itself. The release script fetches them into `target\ffx-fg-v2.4.0\stock` when they are missing; before the checks or a plain `cargo build`, fetch them once per checkout (needs network). Without them those builds still succeed, with a cargo warning, but leave the FSR 3.1 frame generation fixes out. To build without network, see [patches/README.md](patches/README.md) (`LARP_FFX_DIR`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\fetch-ffx.ps1

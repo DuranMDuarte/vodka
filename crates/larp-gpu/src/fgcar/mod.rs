@@ -18,6 +18,8 @@ pub(crate) mod mask;
 pub(crate) mod swap;
 
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::Relaxed;
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 
@@ -38,7 +40,17 @@ pub(crate) fn shadow_on() -> bool {
     on() && env_bool(&ON, "LARP_FG_CAR_SHADOW", "FSR frame generation car fix's shadow")
 }
 
+/// The fixes that are on; none in a build without our passes ([`swap::built`]).
 pub(crate) fn wanted() -> swap::Wanted {
+    if !swap::built() {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::info!(
+                "FSR frame generation fixes: not in this build (built without the FidelityFX SDK files; patches/README.md) (said once)"
+            );
+        }
+        return swap::Wanted::default();
+    }
     swap::Wanted { car: on(), edge: edge_on() }
 }
 
